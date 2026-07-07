@@ -1,0 +1,792 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WEPA Treasury Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --primary: #003A70;
+    --secondary: #2F7ED8;
+    --bg: #F4F7FA;
+    --card-bg: #FFFFFF;
+    --border: #DCE4EC;
+    --text: #1B2733;
+    --text-muted: #6B7A8D;
+    --ok: #1E8E5A;
+    --warn: #C0392B;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Segoe UI", Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+  }
+  header {
+    background: var(--primary);
+    color: #fff;
+    padding: 18px 28px;
+  }
+  header h1 {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: 0.3px;
+  }
+  header p {
+    margin: 2px 0 0;
+    font-size: 12.5px;
+    color: #C7D9EC;
+  }
+  main {
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 20px 24px 40px;
+  }
+  section.card {
+    background: var(--card-bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 18px 20px;
+    margin-bottom: 18px;
+    box-shadow: 0 1px 2px rgba(0,58,112,0.06);
+  }
+  section.card h2 {
+    margin: 0 0 12px;
+    font-size: 14px;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: var(--primary);
+  }
+  .upload-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    gap: 12px;
+  }
+  .upload-box {
+    border: 1.5px dashed var(--border);
+    border-radius: 8px;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .upload-box label {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--primary);
+  }
+  .upload-box input[type=file] {
+    font-size: 12px;
+    width: 100%;
+  }
+  .upload-status {
+    font-size: 11.5px;
+    color: var(--text-muted);
+  }
+  .upload-status.ok { color: var(--ok); font-weight: 600; }
+  .upload-status.err { color: var(--warn); font-weight: 600; }
+
+  #statusBanner {
+    display: none;
+    background: #FDEDEC;
+    border: 1px solid #F1B0A8;
+    color: var(--warn);
+    padding: 10px 14px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    margin-bottom: 16px;
+  }
+
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 12px;
+  }
+  .kpi-tile {
+    background: var(--card-bg);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--secondary);
+    border-radius: 8px;
+    padding: 12px 14px;
+  }
+  .kpi-tile .label {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--text-muted);
+    margin-bottom: 4px;
+  }
+  .kpi-tile .value {
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--primary);
+  }
+
+  .table-wrap {
+    overflow-x: auto;
+  }
+  table.dashboard-table {
+    border-collapse: collapse;
+    width: 100%;
+    font-size: 12.5px;
+    min-width: 560px;
+  }
+  table.dashboard-table th, table.dashboard-table td {
+    border: 1px solid var(--border);
+    padding: 7px 10px;
+    text-align: right;
+    white-space: nowrap;
+  }
+  table.dashboard-table th:first-child, table.dashboard-table td:first-child {
+    text-align: left;
+    position: sticky;
+    left: 0;
+    background: var(--card-bg);
+    font-weight: 600;
+    color: var(--primary);
+  }
+  table.dashboard-table thead th {
+    background: var(--primary);
+    color: #fff;
+    font-weight: 600;
+  }
+  table.dashboard-table thead th:first-child {
+    background: var(--primary);
+  }
+  table.dashboard-table tbody tr:nth-child(even) td {
+    background: #FAFCFE;
+  }
+  table.dashboard-table tbody tr:nth-child(even) td:first-child {
+    background: #FAFCFE;
+  }
+
+  .chart-box {
+    position: relative;
+    height: 380px;
+  }
+
+  .empty-hint {
+    color: var(--text-muted);
+    font-size: 13px;
+    padding: 30px 10px;
+    text-align: center;
+  }
+
+  footer {
+    text-align: center;
+    font-size: 11px;
+    color: var(--text-muted);
+    padding: 10px;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>WEPA Treasury Dashboard</h1>
+  <p>FX Hedging &middot; EUR/USD &middot; Client-Side Berechnung ohne Server</p>
+</header>
+
+<main>
+
+  <section class="card">
+    <h2>CSV Upload</h2>
+    <div class="upload-grid">
+      <div class="upload-box">
+        <label for="fileExposure">Exposure CSV</label>
+        <input type="file" id="fileExposure" accept=".csv">
+        <span class="upload-status" id="statusExposure">Keine Datei geladen</span>
+      </div>
+      <div class="upload-box">
+        <label for="fileSpot">Expected Spot CSV</label>
+        <input type="file" id="fileSpot" accept=".csv">
+        <span class="upload-status" id="statusSpot">Keine Datei geladen</span>
+      </div>
+      <div class="upload-box">
+        <label for="fileForward">Forwards CSV</label>
+        <input type="file" id="fileForward" accept=".csv">
+        <span class="upload-status" id="statusForward">Keine Datei geladen</span>
+      </div>
+      <div class="upload-box">
+        <label for="fileOption">Options CSV</label>
+        <input type="file" id="fileOption" accept=".csv">
+        <span class="upload-status" id="statusOption">Keine Datei geladen</span>
+      </div>
+    </div>
+    <div id="statusBanner"></div>
+  </section>
+
+  <section class="card">
+    <h2>KPIs</h2>
+    <div class="kpi-grid" id="kpiGrid">
+      <div class="kpi-tile"><div class="label">Total Exposure</div><div class="value" id="kpiExposure">–</div></div>
+      <div class="kpi-tile"><div class="label">Total Hedged Amount</div><div class="value" id="kpiHedged">–</div></div>
+      <div class="kpi-tile"><div class="label">Average Hedge Ratio</div><div class="value" id="kpiRatio">–</div></div>
+      <div class="kpi-tile"><div class="label">Average Hedged Rate</div><div class="value" id="kpiHedgedRate">–</div></div>
+      <div class="kpi-tile"><div class="label">Average Blended Rate</div><div class="value" id="kpiBlendedRate">–</div></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Dashboard Tabelle</h2>
+    <div class="table-wrap" id="tableWrap">
+      <div class="empty-hint">Bitte alle vier CSV-Dateien hochladen, um die Tabelle zu berechnen.</div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Hedge Chart</h2>
+    <div class="chart-box">
+      <canvas id="hedgeChart"></canvas>
+      <div class="empty-hint" id="chartError" style="display:none;"></div>
+    </div>
+  </section>
+
+</main>
+
+<footer>WEPA Treasury Dashboard &middot; alle Berechnungen erfolgen lokal im Browser, keine Daten verlassen das Ger&auml;t.</footer>
+
+<script>
+(function () {
+  "use strict";
+
+  var CURRENCY = "USD";
+  var ACTIVE_STATUSES = ["active", "open"];
+
+  var rawData = {
+    exposure: null,
+    spot: null,
+    forward: null,
+    option: null
+  };
+
+  var chartInstance = null;
+
+  // ---------------------------------------------------------------
+  // CSV PARSING
+  // ---------------------------------------------------------------
+
+  function detectDelimiter(headerLine) {
+    var semi = (headerLine.match(/;/g) || []).length;
+    var comma = (headerLine.match(/,/g) || []).length;
+    return semi > comma ? ";" : ",";
+  }
+
+  function splitCsvLine(line, delimiter) {
+    var result = [];
+    var cur = "";
+    var inQuotes = false;
+    for (var i = 0; i < line.length; i++) {
+      var ch = line[i];
+      if (inQuotes) {
+        if (ch === '"') {
+          if (line[i + 1] === '"') { cur += '"'; i++; }
+          else { inQuotes = false; }
+        } else {
+          cur += ch;
+        }
+      } else {
+        if (ch === '"') inQuotes = true;
+        else if (ch === delimiter) { result.push(cur); cur = ""; }
+        else cur += ch;
+      }
+    }
+    result.push(cur);
+    return result;
+  }
+
+  function parseCsv(text) {
+    var lines = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n")
+      .filter(function (l) { return l.trim().length > 0; });
+    if (lines.length === 0) return { headers: [], rows: [] };
+    var delimiter = detectDelimiter(lines[0]);
+    var headers = splitCsvLine(lines[0], delimiter).map(function (h) {
+      return h.trim().replace(/^"|"$/g, "");
+    });
+    var rows = [];
+    for (var i = 1; i < lines.length; i++) {
+      var cells = splitCsvLine(lines[i], delimiter);
+      var row = {};
+      for (var c = 0; c < headers.length; c++) {
+        row[headers[c]] = (cells[c] !== undefined ? cells[c].trim() : "");
+      }
+      rows.push(row);
+    }
+    return { headers: headers, rows: rows };
+  }
+
+  function findKey(row, candidates) {
+    var keys = Object.keys(row);
+    for (var i = 0; i < candidates.length; i++) {
+      var target = candidates[i].toLowerCase();
+      for (var j = 0; j < keys.length; j++) {
+        if (keys[j].toLowerCase() === target) return keys[j];
+      }
+    }
+    return null;
+  }
+
+  function parseNumber(raw) {
+    if (raw === null || raw === undefined) return 0;
+    var s = String(raw).trim();
+    if (s === "") return 0;
+    s = s.replace(/[^0-9.,\-]/g, "");
+    if (s === "") return 0;
+    var lastComma = s.lastIndexOf(",");
+    var lastDot = s.lastIndexOf(".");
+    if (lastComma > -1 && lastDot > -1) {
+      if (lastComma > lastDot) {
+        s = s.replace(/\./g, "").replace(",", ".");
+      } else {
+        s = s.replace(/,/g, "");
+      }
+    } else if (lastComma > -1) {
+      var commaCount = (s.match(/,/g) || []).length;
+      if (commaCount > 1) {
+        s = s.replace(/,/g, "");
+      } else {
+        s = s.replace(",", ".");
+      }
+    }
+    var n = parseFloat(s);
+    return isNaN(n) ? 0 : n;
+  }
+
+  function monthKeyFromDate(y, m) {
+    return y + "-" + String(m).padStart(2, "0");
+  }
+
+  function parseDateToMonthKey(raw) {
+    if (raw === null || raw === undefined) return null;
+    var s = String(raw).trim();
+    if (s === "") return null;
+
+    // YYYY-MM or YYYY-MM-DD
+    var m1 = s.match(/^(\d{4})-(\d{1,2})(-\d{1,2})?$/);
+    if (m1) return monthKeyFromDate(m1[1], parseInt(m1[2], 10));
+
+    // DD.MM.YYYY
+    var m2 = s.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
+    if (m2) return monthKeyFromDate(m2[3], parseInt(m2[2], 10));
+
+    // DD/MM/YYYY or MM/DD/YYYY -> assume DD/MM/YYYY (European)
+    var m3 = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if (m3) {
+      var a = parseInt(m3[1], 10), b = parseInt(m3[2], 10);
+      var month = a > 12 ? b : (b > 12 ? a : b); // if first part >12 it must be day
+      return monthKeyFromDate(m3[3], month);
+    }
+
+    // Excel serial date number
+    if (/^\d+(\.\d+)?$/.test(s) && Number(s) > 20000 && Number(s) < 90000) {
+      var epoch = new Date(Date.UTC(1899, 11, 30));
+      var d = new Date(epoch.getTime() + Number(s) * 86400000);
+      return monthKeyFromDate(d.getUTCFullYear(), d.getUTCMonth() + 1);
+    }
+
+    // Fallback: native Date parsing
+    var d2 = new Date(s);
+    if (!isNaN(d2.getTime())) return monthKeyFromDate(d2.getFullYear(), d2.getMonth() + 1);
+
+    return null;
+  }
+
+  function isActiveStatus(raw) {
+    if (raw === null || raw === undefined) return true; // no status column => treat as active
+    var s = String(raw).trim().toLowerCase();
+    if (s === "") return true;
+    return ACTIVE_STATUSES.indexOf(s) !== -1;
+  }
+
+  // ---------------------------------------------------------------
+  // MONTH MODEL AGGREGATION
+  // ---------------------------------------------------------------
+
+  function aggregateExposure(rows) {
+    var map = {};
+    rows.forEach(function (row) {
+      var dateKey = findKey(row, ["Monatsdatum", "Month", "MonthKey"]);
+      var yearKey = findKey(row, ["Jahr", "Year"]);
+      var monthNumKey = findKey(row, ["Monat", "MonthNum"]);
+      var usdKey = findKey(row, ["USD", "EURUSD"]);
+
+      var monthKey = null;
+      if (dateKey) monthKey = parseDateToMonthKey(row[dateKey]);
+      else if (yearKey && monthNumKey) monthKey = monthKeyFromDate(row[yearKey], parseInt(row[monthNumKey], 10));
+
+      if (!monthKey || !usdKey) return;
+      var amount = parseNumber(row[usdKey]);
+      map[monthKey] = (map[monthKey] || 0) + amount;
+    });
+    return map;
+  }
+
+  function aggregateSpot(rows) {
+    var map = {};
+    rows.forEach(function (row) {
+      var dateKey = findKey(row, ["Monatsdatum", "Month", "MonthKey"]);
+      var yearKey = findKey(row, ["Jahr", "Year"]);
+      var monthNumKey = findKey(row, ["Monat", "MonthNum"]);
+      var usdKey = findKey(row, ["USD", "EURUSD"]);
+
+      var monthKey = null;
+      if (dateKey) monthKey = parseDateToMonthKey(row[dateKey]);
+      else if (yearKey && monthNumKey) monthKey = monthKeyFromDate(row[yearKey], parseInt(row[monthNumKey], 10));
+
+      if (!monthKey || !usdKey) return;
+      map[monthKey] = parseNumber(row[usdKey]);
+    });
+    return map;
+  }
+
+  function aggregateHedgeInstrument(rows, dateFieldCandidates) {
+    var map = {};
+    rows.forEach(function (row) {
+      var currencyKey = findKey(row, ["Currency"]);
+      if (currencyKey && String(row[currencyKey]).trim().toUpperCase() !== CURRENCY) return;
+
+      var statusKey = findKey(row, ["Status"]);
+      if (statusKey && !isActiveStatus(row[statusKey])) return;
+
+      var dateKey = findKey(row, dateFieldCandidates);
+      var amountKey = findKey(row, ["Amount"]);
+      var strikeKey = findKey(row, ["Strike"]);
+      var eqKey = findKey(row, ["EquivalentAmount"]);
+
+      if (!dateKey || !amountKey || !strikeKey) return;
+      var monthKey = parseDateToMonthKey(row[dateKey]);
+      if (!monthKey) return;
+
+      var amount = parseNumber(row[amountKey]);
+      var strike = parseNumber(row[strikeKey]);
+      var equivalent = eqKey ? parseNumber(row[eqKey]) : 0;
+
+      if (!map[monthKey]) map[monthKey] = { amount: 0, notional_strike: 0, eur: 0, count: 0 };
+      map[monthKey].amount += amount;
+      map[monthKey].notional_strike += amount * strike;
+      map[monthKey].eur += equivalent;
+      map[monthKey].count += 1;
+    });
+
+    var result = {};
+    Object.keys(map).forEach(function (k) {
+      var m = map[k];
+      result[k] = {
+        amount: m.amount,
+        eur: m.eur,
+        rate: m.amount !== 0 ? (m.notional_strike / m.amount) : 0,
+        count: m.count
+      };
+    });
+    return result;
+  }
+
+  function buildMonthModel() {
+    var exposureMap = aggregateExposure(rawData.exposure.rows);
+    var spotMap = aggregateSpot(rawData.spot.rows);
+    var forwardMap = aggregateHedgeInstrument(rawData.forward.rows, ["ValueDate"]);
+    var optionMap = aggregateHedgeInstrument(rawData.option.rows, ["DueDate"]);
+
+    var allMonths = {};
+    [exposureMap, spotMap, forwardMap, optionMap].forEach(function (m) {
+      Object.keys(m).forEach(function (k) { allMonths[k] = true; });
+    });
+    var months = Object.keys(allMonths).sort();
+
+    return months.map(function (monthKey) {
+      var exposure = exposureMap[monthKey] || 0;
+      var expectedSpot = spotMap[monthKey] || 0;
+
+      var fwd = forwardMap[monthKey] || { amount: 0, eur: 0, rate: 0, count: 0 };
+      var opt = optionMap[monthKey] || { amount: 0, eur: 0, rate: 0, count: 0 };
+
+      var forwardAmount = fwd.amount;
+      var forwardEUR = fwd.eur;
+      var forwardRate = fwd.rate;
+
+      var optionAmount = opt.amount;
+      var optionEUR = opt.eur;
+      var optionRate = opt.rate;
+
+      var hedgedAmount = forwardAmount + optionAmount;
+      var hedgedEUR = forwardEUR + optionEUR;
+      var hedgedRate = hedgedAmount !== 0
+        ? ((forwardAmount * forwardRate + optionAmount * optionRate) / hedgedAmount)
+        : 0;
+
+      var hedgeRatio = exposure !== 0 ? (hedgedAmount / exposure) : 0;
+      var openExposure = exposure - hedgedAmount;
+      var blendedRate = exposure !== 0
+        ? ((hedgedAmount * hedgedRate + openExposure * expectedSpot) / exposure)
+        : 0;
+
+      return {
+        monthKey: monthKey,
+        exposure: exposure,
+        expectedSpot: expectedSpot,
+        forwardAmount: forwardAmount,
+        forwardEUR: forwardEUR,
+        forwardRate: forwardRate,
+        optionAmount: optionAmount,
+        optionEUR: optionEUR,
+        optionRate: optionRate,
+        hedgedAmount: hedgedAmount,
+        hedgedEUR: hedgedEUR,
+        hedgedRate: hedgedRate,
+        hedgeRatio: hedgeRatio,
+        openExposure: openExposure,
+        blendedRate: blendedRate
+      };
+    });
+  }
+
+  // ---------------------------------------------------------------
+  // FORMATTING
+  // ---------------------------------------------------------------
+
+  function fmtAmount(n) {
+    return new Intl.NumberFormat("de-DE", { maximumFractionDigits: 0 }).format(n || 0);
+  }
+  function fmtRate(n) {
+    return new Intl.NumberFormat("de-DE", { minimumFractionDigits: 4, maximumFractionDigits: 4 }).format(n || 0);
+  }
+  function fmtPct(n) {
+    return new Intl.NumberFormat("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format((n || 0) * 100) + " %";
+  }
+
+  // ---------------------------------------------------------------
+  // RENDERING
+  // ---------------------------------------------------------------
+
+  function renderKpis(model) {
+    var totalExposure = model.reduce(function (s, m) { return s + m.exposure; }, 0);
+    var totalHedged = model.reduce(function (s, m) { return s + m.hedgedAmount; }, 0);
+    var n = model.length || 1;
+    var avgRatio = model.reduce(function (s, m) { return s + m.hedgeRatio; }, 0) / n;
+    var avgHedgedRate = model.reduce(function (s, m) { return s + m.hedgedRate; }, 0) / n;
+    var avgBlendedRate = model.reduce(function (s, m) { return s + m.blendedRate; }, 0) / n;
+
+    document.getElementById("kpiExposure").textContent = fmtAmount(totalExposure);
+    document.getElementById("kpiHedged").textContent = fmtAmount(totalHedged);
+    document.getElementById("kpiRatio").textContent = fmtPct(avgRatio);
+    document.getElementById("kpiHedgedRate").textContent = fmtRate(avgHedgedRate);
+    document.getElementById("kpiBlendedRate").textContent = fmtRate(avgBlendedRate);
+  }
+
+  function renderTable(model) {
+    var wrap = document.getElementById("tableWrap");
+    if (model.length === 0) {
+      wrap.innerHTML = '<div class="empty-hint">Keine gemeinsamen Monate in den hochgeladenen Dateien gefunden.</div>';
+      return;
+    }
+
+    var rows = [
+      { label: "Exposure (USD)", key: "exposure", fmt: fmtAmount },
+      { label: "Hedged Amount (USD)", key: "hedgedAmount", fmt: fmtAmount },
+      { label: "Hedge Ratio", key: "hedgeRatio", fmt: fmtPct },
+      { label: "Expected Spot", key: "expectedSpot", fmt: fmtRate },
+      { label: "Hedged Rate", key: "hedgedRate", fmt: fmtRate },
+      { label: "Blended Rate", key: "blendedRate", fmt: fmtRate }
+    ];
+
+    var html = '<table class="dashboard-table"><thead><tr><th>Kennzahl</th>';
+    model.forEach(function (m) { html += "<th>" + m.monthKey + "</th>"; });
+    html += "</tr></thead><tbody>";
+
+    rows.forEach(function (r) {
+      html += "<tr><td>" + r.label + "</td>";
+      model.forEach(function (m) {
+        html += "<td>" + r.fmt(m[r.key]) + "</td>";
+      });
+      html += "</tr>";
+    });
+
+    html += "</tbody></table>";
+    wrap.innerHTML = html;
+  }
+
+  function renderChart(model) {
+    if (typeof Chart === "undefined") {
+      throw new Error("Chart.js konnte nicht geladen werden (CDN nicht erreichbar). KPIs und Tabelle sind davon nicht betroffen.");
+    }
+
+    var ctx = document.getElementById("hedgeChart").getContext("2d");
+    var labels = model.map(function (m) { return m.monthKey; });
+
+    if (chartInstance) chartInstance.destroy();
+
+    chartInstance = new Chart(ctx, {
+      type: "bar",
+      data: {
+        labels: labels,
+        datasets: [
+          {
+            type: "bar",
+            label: "Forward Amount",
+            data: model.map(function (m) { return m.forwardAmount; }),
+            backgroundColor: "#2F7ED8",
+            stack: "hedge",
+            yAxisID: "yAmount",
+            order: 3
+          },
+          {
+            type: "bar",
+            label: "Option Amount",
+            data: model.map(function (m) { return m.optionAmount; }),
+            backgroundColor: "#8FBEEC",
+            stack: "hedge",
+            yAxisID: "yAmount",
+            order: 3
+          },
+          {
+            type: "line",
+            label: "Hedge Ratio",
+            data: model.map(function (m) { return m.hedgeRatio; }),
+            borderColor: "#003A70",
+            backgroundColor: "#003A70",
+            yAxisID: "yRate",
+            tension: 0.25,
+            order: 1
+          },
+          {
+            type: "line",
+            label: "Hedged Rate",
+            data: model.map(function (m) { return m.hedgedRate; }),
+            borderColor: "#1E8E5A",
+            backgroundColor: "#1E8E5A",
+            yAxisID: "yRate",
+            tension: 0.25,
+            order: 2
+          },
+          {
+            type: "line",
+            label: "Blended Rate",
+            data: model.map(function (m) { return m.blendedRate; }),
+            borderColor: "#C0392B",
+            backgroundColor: "#C0392B",
+            yAxisID: "yRate",
+            tension: 0.25,
+            order: 2
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: "index", intersect: false },
+        plugins: {
+          legend: { position: "bottom" },
+          tooltip: {
+            callbacks: {
+              label: function (item) {
+                var ds = item.dataset.label;
+                var v = item.raw;
+                if (ds === "Hedge Ratio") return ds + ": " + fmtPct(v);
+                if (ds === "Hedged Rate" || ds === "Blended Rate") return ds + ": " + fmtRate(v);
+                return ds + ": " + fmtAmount(v);
+              }
+            }
+          }
+        },
+        scales: {
+          x: { stacked: true },
+          yAmount: {
+            stacked: true,
+            position: "left",
+            ticks: { callback: function (v) { return fmtAmount(v); } },
+            title: { display: true, text: "Amount (USD)" }
+          },
+          yRate: {
+            position: "right",
+            grid: { drawOnChartArea: false },
+            title: { display: true, text: "Ratio / Rate" }
+          }
+        }
+      }
+    });
+  }
+
+  // ---------------------------------------------------------------
+  // ORCHESTRATION
+  // ---------------------------------------------------------------
+
+  function showBanner(msg) {
+    var b = document.getElementById("statusBanner");
+    if (!msg) { b.style.display = "none"; b.textContent = ""; return; }
+    b.style.display = "block";
+    b.textContent = msg;
+  }
+
+  function showChartError(msg) {
+    var canvas = document.getElementById("hedgeChart");
+    var errBox = document.getElementById("chartError");
+    if (!msg) { canvas.style.display = "block"; errBox.style.display = "none"; return; }
+    canvas.style.display = "none";
+    errBox.style.display = "block";
+    errBox.textContent = msg;
+  }
+
+  function tryCompute() {
+    if (!rawData.exposure || !rawData.spot || !rawData.forward || !rawData.option) return;
+
+    var model;
+    try {
+      model = buildMonthModel();
+      showBanner(null);
+      renderKpis(model);
+      renderTable(model);
+    } catch (e) {
+      showBanner("Fehler bei der Berechnung: " + e.message);
+      return;
+    }
+
+    try {
+      renderChart(model);
+      showChartError(null);
+    } catch (e) {
+      showChartError(e.message);
+    }
+  }
+
+  function wireUpload(inputId, statusId, key) {
+    document.getElementById(inputId).addEventListener("change", function (evt) {
+      var file = evt.target.files[0];
+      var statusEl = document.getElementById(statusId);
+      if (!file) return;
+
+      var reader = new FileReader();
+      reader.onload = function (e) {
+        try {
+          var parsed = parseCsv(e.target.result);
+          if (parsed.rows.length === 0) throw new Error("Datei enthält keine Datenzeilen");
+          rawData[key] = parsed;
+          statusEl.textContent = file.name + " (" + parsed.rows.length + " Zeilen)";
+          statusEl.className = "upload-status ok";
+          tryCompute();
+        } catch (err) {
+          rawData[key] = null;
+          statusEl.textContent = "Fehler: " + err.message;
+          statusEl.className = "upload-status err";
+        }
+      };
+      reader.onerror = function () {
+        statusEl.textContent = "Datei konnte nicht gelesen werden";
+        statusEl.className = "upload-status err";
+      };
+      reader.readAsText(file, "UTF-8");
+    });
+  }
+
+  wireUpload("fileExposure", "statusExposure", "exposure");
+  wireUpload("fileSpot", "statusSpot", "spot");
+  wireUpload("fileForward", "statusForward", "forward");
+  wireUpload("fileOption", "statusOption", "option");
+
+})();
+</script>
+
+</body>
+</html>
